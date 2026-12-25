@@ -1,0 +1,32 @@
+#[total]
+pub fn transition(previous: i64, context_valid: bool, conflict: bool, completed: bool, aligned: bool, opposed: bool, renewed: bool) -> i64
+    ensures {
+        (context_valid ≡ false → result ≡ pos 6)
+        × ((context_valid ≡ true × conflict ≡ true) → result ≡ pos 5)
+        × ((context_valid ≡ true × aligned ≡ true × opposed ≡ true) → result ≡ pos 5)
+        × ((context_valid ≡ true × conflict ≡ false × aligned ≡ false × completed ≡ true) → result ≡ pos 4)
+        × ((context_valid ≡ true × conflict ≡ false × aligned ≡ true × opposed ≡ false × completed ≡ false × previous ≡ pos 2 × renewed ≡ true) → result ≡ pos 3)
+        × ((context_valid ≡ true × conflict ≡ false × aligned ≡ false × opposed ≡ true × completed ≡ false) → result ≡ pos 2)
+        × (result ≡ pos 3 → renewed ≡ true)
+    }
+{
+    if !context_valid { 6 }
+    else if conflict || (aligned && opposed) { 5 }
+    else if completed { 4 }
+    else if opposed { 2 }
+    else if aligned {
+        if previous == 2 || previous == 3 || previous == 4 {
+            if renewed { 3 } else { 0 }
+        } else { 1 }
+    } else { 0 }
+}
+
+#[total]
+pub fn causal(last: i64, observed: i64, decision: i64) -> bool
+    ensures {
+        (result ≡ true → (last <ℤ observed × observed ≤ℤ decision))
+        × ((last <ℤ observed × observed ≤ℤ decision) → result ≡ true)
+    }
+{
+    last < observed && observed <= decision
+}

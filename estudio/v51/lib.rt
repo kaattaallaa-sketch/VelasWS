@@ -1,0 +1,12 @@
+#[total]
+pub fn swept(side: i64, old_t: i64, new_t: i64, old_low: i64, old_high: i64, new_low: i64, new_high: i64) -> bool
+    ensures {
+        (result ≡ true → old_t <ℤ new_t)
+        × ((side ≡ pos 1 × result ≡ true) → new_low <ℤ old_low)
+        × ((side ≡ (pos 0 -ℤ pos 1) × result ≡ true) → old_high <ℤ new_high)
+        × ((side ≡ pos 1 × old_t <ℤ new_t × new_low <ℤ old_low) → result ≡ true)
+        × ((side ≡ (pos 0 -ℤ pos 1) × old_t <ℤ new_t × old_high <ℤ new_high) → result ≡ true)
+    }
+{
+    old_t < new_t && ((side == 1 && new_low < old_low) || (side == -1 && new_high > old_high))
+}

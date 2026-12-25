@@ -1,0 +1,32 @@
+#[total]
+pub fn pending(old: bool, valid: bool, conflict: bool, completed: bool, opposed: bool, aligned: bool, renewed: bool) -> bool
+    ensures {
+        (valid ≡ false → result ≡ false)
+        × ((valid ≡ true × conflict ≡ true) → result ≡ old)
+        × ((valid ≡ true × conflict ≡ false × completed ≡ false × opposed ≡ false × renewed ≡ false) → result ≡ old)
+    }
+{
+    if !valid { false }
+    else if conflict || (aligned && opposed) { old }
+    else if completed || opposed { true }
+    else if aligned && renewed { false }
+    else { old }
+}
+#[total]
+pub fn state(waiting: bool, valid: bool, conflict: bool, completed: bool, aligned: bool, opposed: bool, renewed: bool) -> i64
+    ensures {
+        (valid ≡ false → result ≡ pos 6)
+        × ((valid ≡ true × conflict ≡ true) → result ≡ pos 5)
+        × ((valid ≡ true × aligned ≡ true × opposed ≡ true) → result ≡ pos 5)
+        × ((valid ≡ true × conflict ≡ false × completed ≡ false × aligned ≡ true × opposed ≡ false × waiting ≡ true × renewed ≡ false) → result ≡ pos 0)
+        × ((valid ≡ true × conflict ≡ false × completed ≡ false × aligned ≡ true × opposed ≡ false × waiting ≡ true × renewed ≡ true) → result ≡ pos 3)
+    }
+{
+    if !valid { 6 }
+    else if conflict || (aligned && opposed) { 5 }
+    else if completed { 4 }
+    else if opposed { 2 }
+    else if aligned {
+        if waiting { if renewed { 3 } else { 0 } } else { 1 }
+    } else { 0 }
+}

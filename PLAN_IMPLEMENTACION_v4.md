@@ -1,0 +1,64 @@
+﻿# Plan de implementacion metodologica VELAS — revision 4
+## Objetivo rector
+Comprender el trabajo pendiente del precio y construir mejores operaciones. El patron es evidencia, no la unidad de decision. V1.11 congelada como referencia economica.
+## Fuentes y contrato
+- Clase 52 (7xd4rlHTCCk), 03:06–04:13: inicio, continuacion y ultimo tramo; el objetivo superior pendiente permite nuevas incorporaciones; extremos de velas y escalas fractales. https://www.youtube.com/watch?v=7xd4rlHTCCk
+- Clase 58 (qrSb4Cjlgo8), 03:01–04:16: interpretar precio, manipulacion y nuevas oportunidades; 10:03–12:47: no aferrarse al destino final (pasaje localizado en ronda anterior).
+- Clase 57 (754dbhz7hEU), 03:13–04:18: fractalidad no equivale a mismos horarios para todos los activos.
+- Capitulo 5 del autor, contraste publico: https://en.rattibha.com/thread/1845088287477645518 ; versiones de continuacion: barrida local en PO3 nuevo; barrida al final de vela anterior; ultimo tramo tras barrida previa. Verificar detalles contra transcripcion antes de codificar. No exigir nueva barrida universal.
+- METODO.md y VelasFX/metodo/06_Recorrido_y_riesgo.md y 14_Contexto_y_descartes.md: contexto, proteccion y destino; ejemplos Forex no trasladan automaticamente parametros a USTEC.
+## Modelo minimo de decision
+1. Identificar origen, direccion hipotetica, trabajo realizado y pendiente, invalidacion y escala. Conservar identidad al cambiar vela o cerrar trade. Distinguir destino estructural de objetivo monetizable. PO3 sin CRT explicito no se elimina.
+2. Observar apertura nueva y secuencia de incursiones; distinguir barrida anterior de barrida nueva y confirmacion posterior. No usar OHLC futuro ni inventar orden intraminuto.
+3. Construir oportunidad: inicio, continuacion o tramo final. Elegir escala segun papel (orientacion, recorrido, ejecucion), no votacion de temporalidades. Un obstaculo local no equivale a inversion superior.
+4. Evaluar recorrido restante y proteccion propia de la incorporacion; no imponer 2R ni recortar automaticamente al primer extremo. Mantener ejecucion base cuando no exista alternativa defendible. Separar hechos de hipotesis de ingenieria.
+5. Gestionar consumo de referencias y cambio de contexto sin ampliar riesgo inicial. No confundir cierre de trade con fin del movimiento.
+## Orden de implementacion
+A. Primera prioridad: oportunidad de continuacion dentro de idea persistente. Reutilizar V47/V49/V50/V51 y shadow_renewal; registrar cronologia de barrida, apertura y confirmacion. Comparar oportunidades adicionales y sustituidas frente a V1.11; mantener riesgo y ventanas inicialmente.
+B. Proteccion y recorrido conjuntamente, a partir de casos concretos; medir cambios aislados y combinados.
+C. Gestion durante operacion y nuevas incorporaciones; una posicion simultanea inicialmente.
+D. Robustez transversal, no proyecto separado: adversariales variados, simetria, prefijos causales, ejemplos de clases, costes, frecuencia y periodos; MT5 ticks reales para candidatos.
+## Protocolo obligatorio
+Fuente y pasaje -> discrepancia -> hipotesis -> cambio aislado -> ejecucion completa -> comparacion -> decision registrada. No cerrar por mero lanzamiento. No afirmar resultados sin salida verificable. Si hay bloqueo registrar evidencia. No crear observadores o filtros sin utilidad operativa definida.
+## Referencia congelada
+C++ 3425 operaciones, 242.02R, PF 1.268, DD 13.86R, 2050 dias; 2019-23 164R, 2024-26 78.02R. MT5 2024-26: 1248 operaciones, 2732.24 USD, PF 1.223, DD equidad 455.06 USD. Verificar informes antes de promocion. Todo 2019-2026 es investigacion ya inspeccionada, no muestra independiente.
+## Criterio de avance
+Comparar beneficio, expectativa, frecuencia, DD, costes y estabilidad; no promocionar por mejora agregada aislada. Conservar originales. No confundir pruebas sinteticas con rentabilidad.
+## Registro
+R0: plan inicial. R1: lectura directa de pasajes clases 52, 58, 57; contraste publico capitulo 5. Reformulacion hacia continuacion causal y distincion destino/objetivo. Pendiente verificar variantes completas en transcripcion y videos 61/66; no se ha cambiado motor operativo en esta ronda.
+
+## Contrato de traduccion: intencion, confirmacion y ejecucion
+Fuentes locales: METODO.md secciones 1-4; ../VelasFX/metodo/05_Confirmacion.md y 06_Recorrido_y_riesgo.md. Los numeros de clase de cada inventario deben verificarse antes de cruzarlos.
+- La direccion se formula antes de bajar al marco de ejecucion. Un breaker aislado no crea ni revoca la tesis superior.
+- Registrar incursiones pertinentes y el giro contrario que precede al extremo; actualizar el disparador si aparece otro extremo y otro giro. No reutilizar cruces anteriores al armado.
+- Separar recuperacion del rango, evidencia de intencion y disparo ejecutable. Comparar cierre M1 (base) con orden stop causal tras barrida; no asumir que el profesor exige siempre cierre del disparador. Resolver orden intraminuto mediante ticks; si no existe orden verificable, diferir.
+- Elegir M5 o M1 antes del cruce segun recorrido y proteccion disponibles. Nunca reclamar retrospectivamente una entrada anterior.
+- La ventana de entrada no es necesariamente la ventana de salida. Conservar ambas como conceptos separados.
+- Tras un intento fallido, una nueva incursión y señal pueden justificar otro intento si la tesis sigue valida. No promediar perdidas ni aumentar exposicion; mantener limites de riesgo inicialmente.
+## Continuacion: condiciones y contraejemplos
+Capitulo 5 del autor, apartados 6, 12-18: https://threadreaderapp.com/thread/1845088287477645518
+A: nueva vela, barrida local pertinente, incorporacion posterior. B: barrida al final de vela previa, fallo de swing en nueva vela, sin exigir barrida duplicada. C: tramo avanzado con barrida previa pertinente y destino pendiente; el ejemplo de 1R es contextual, no regla universal. Si faltan barrida previa y nueva, no declarar A/B validas. No generalizar C para justificar cualquier PO3.
+Capitulo 2: https://en.rattibha.com/thread/1830611775068213306 ; capitulo 7: https://en.rattibha.com/thread/1899842715778499053 . Aperturas y tiempo organizan la oportunidad; las ventanas Forex no se copian a USTEC. Las afirmaciones de frecuencia del profesor son hipotesis a contrastar, no probabilidades certificadas.
+## Primera entrega operativa y criterios verificables
+1. Reconstruir en el motor existente la secuencia origen -> barrida -> giro conocido -> disparo -> ejecucion, con marcas temporales y referencias de precio. Usar ejemplos USTEC de METODO.md y el caso EURUSD 2025-06-03 como control conceptual, no calibracion USTEC.
+2. Implementar continuacion A/B primero, C despues de verificar evidencia especifica. Medir señales nuevas, sustituidas, perdidas y motivos de rechazo. No exigir confluencia M5/M15 universal ni eliminar PO3 base.
+3. Comparar ejecucion confirmada base con disparo stop causal en rama independiente. Medir mejora de precio, riesgo estructural, recorrido restante, costes y resultados; conservar el presupuesto monetario.
+4. Adversariales minimos: barrida posterior al cruce, giro no confirmado, doble toque intraminuto, destino consumido, cambio de vela con barrida previa, intento fallido con tesis valida, simetria. Pruebas como control transversal.
+5. C++ para cribado; MT5 ticks reales para validar cambios de ejecucion intrabar y candidatos economicos. No afirmar mejora por simulacion OHLC que no pueda reproducir la secuencia.
+## Registro R2
+Revisadas secciones de METODO.md y documentos 05/06, y capitulos publicos 2/5/7. Se incorpora contrato de confirmacion y ejecucion y contraejemplos. No se ha modificado el EA ni ejecutado backtest: ronda documental. Pendiente lectura directa completa de videos 61/66 y contraste de numeracion entre inventarios.
+
+## R3: direccion, geometria del movimiento y seleccion contextual
+Fuentes: ../VelasFX/metodo/04_Direccion.md (clases 45 y 40), 14_Contexto_y_descartes.md (casos 38,39,40,41,42,65); capitulo 4 original https://threadreaderapp.com/thread/1837851757650608569.html ; capitulos 5 y 7. Los casos Forex son controles conceptuales, no calibracion USTEC.
+- Inventariar referencias vivas por identidad y genealogia. Separar rango original, extremo real de incursión, apertura y cierre de confirmacion. No contar niveles coincidentes como votos independientes. Conservar referencias antiguas validas, no solo a/b/c. Una vela interior no aporta direccion por si sola.
+- Distinguir hipotesis provisional, retorno confirmado, retorno invalidado y destino consumido. Cierre exterior se evalua en el marco pertinente; un stop local no invalida necesariamente la tesis superior. Si ambos extremos fueron consumidos retirar esa referencia, no toda la direccion del mercado.
+- Seleccionar escalas por funcion y evidencia disponible antes de entrar. Si H4 no aclara el recorrido, H3 puede aportar una alternativa; no buscar retrospectivamente el marco ganador. Un obstaculo contrario puede exigir esperar, no invertir automaticamente. La resolucion general de conflictos no esta completamente documentada por el profesor.
+- Capitulo 4: el autor favorece primer y ultimo cuarto, advierte del tramo medio y distingue proteccion de inicio y continuacion. No convertir esto en filtro universal de 25/75: primero reproducir la geometria que realmente usa. Capitulo 5: continuacion con destino superior pendiente; capitulo 7: apertura, excursion contraria y expansion. Los porcentajes temporales son afirmaciones didacticas a verificar, no probabilidades demostradas.
+- Medir por separado posicion dentro del rango de referencia, avance desde extremo real hasta destino y tiempo transcurrido de la vela de ejecucion. Nunca sustituir una medida por otra. Caso 40, 24 octubre 2025: 14.4% en rango original frente a 36.9% desde incursión real. Una nueva apertura puede crear una zona local distinta sin reiniciar avance superior.
+- Cada candidato debe producir una accion explicable: incorporar, esperar nueva apertura/giro, mantener idea sin operar, revisar destino, o retirar referencia. No reducir la salida a permitir/prohibir. Conservar la V1.11 cuando la nueva lectura no sea concluyente durante comparacion experimental.
+## Casos de aceptacion R3
+38 (11 dic 2025): compra perdida y avance 45.4%; esperar sin convertirla en venta. 39 (17 nov 2025): avance 61.6%, esperar nueva evidencia de la madre. 41 (3 oct 2025): H3 alternativa cuando H4 no aclara. 42 (14 oct 2025): continuacion avanzada con destino mas antiguo y proteccion propia; no bloquear solo por avance. 40 (24/27 oct 2025): conservar origen D1 a traves de velas y fin de semana. 65 (14 oct 2024): distinguir barrida hija dentro de madre de salida efectiva. Verificar con datos disponibles en cada instante.
+## Entrega siguiente
+Antes de ampliar memoria, auditar DecideK/WSCore y trazar una operacion base y una oportunidad omitida con las tres coordenadas anteriores y referencias conocidas. Implementar una alternativa de incorporacion concreta, no un clasificador independiente. Comparar nuevas/sustituidas/perdidas, frecuencia por dia elegible, expectativa, beneficio y DD por periodo; mantener presupuesto de riesgo y no forzar entradas. Si el cambio es intrabar, validar secuencia en MT5 ticks reales. No promover por concordancia con seis casos ni por rentabilidad agregada.
+## Registro R3
+Revisados documentos 04/14 y capitulos publicos 4/5/7. Se incorpora geometria contextual y persistencia de referencias. Sin cambios de EA ni backtest en esta ronda documental. Pendiente verificar videos 61/66 directamente.

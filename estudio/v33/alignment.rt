@@ -1,0 +1,20 @@
+#[total]
+pub fn zone(side: i64, opening: i64, price: i64) -> bool
+    ensures {
+        (result ≡ true → ((side ≡ pos 1 × price <ℤ opening) ⊎ (side ≡ (pos 0 -ℤ pos 1) × opening <ℤ price)))
+        × ((side ≡ pos 1 × price <ℤ opening) → result ≡ true)
+        × ((side ≡ (pos 0 -ℤ pos 1) × opening <ℤ price) → result ≡ true)
+    }
+{
+    (side == 1 && price < opening) || (side == -1 && price > opening)
+}
+
+#[total]
+pub fn aligned(upper: i64, lower: i64) -> bool
+    ensures {
+        (result ≡ true → (upper ≡ lower × (upper ≡ pos 1 ⊎ upper ≡ (pos 0 -ℤ pos 1))))
+        × ((upper ≡ lower × (upper ≡ pos 1 ⊎ upper ≡ (pos 0 -ℤ pos 1))) → result ≡ true)
+    }
+{
+    upper == lower && (upper == 1 || upper == -1)
+}

@@ -1,0 +1,16 @@
+#[total]
+pub fn event(side: i64, lo: i64, hi: i64, low: i64, high: i64, close: i64) -> i64
+    ensures {
+        ((side â‰¡ pos 1 Ã— lo <â„¤ hi Ã— low â‰¤â„¤ close Ã— close â‰¤â„¤ high Ã— hi â‰¤â„¤ high Ã— close <â„¤ lo) â†’ result â‰¡ pos 5)
+        Ã— ((side â‰¡ pos 1 Ã— lo <â„¤ hi Ã— low â‰¤â„¤ close Ã— close â‰¤â„¤ high Ã— hi â‰¤â„¤ high Ã— lo â‰¤â„¤ close) â†’ result â‰¡ pos 2)
+        Ã— ((side â‰¡ pos 1 Ã— lo <â„¤ hi Ã— low â‰¤â„¤ close Ã— close â‰¤â„¤ high Ã— high <â„¤ hi Ã— close <â„¤ lo) â†’ result â‰¡ pos 3)
+        × ((side ≡ (pos 0 -ℤ pos 1) × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × low ≤ℤ lo × hi <ℤ close) → result ≡ pos 5)
+        × ((side ≡ (pos 0 -ℤ pos 1) × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × low ≤ℤ lo × close ≤ℤ hi) → result ≡ pos 2)
+        × ((side ≡ (pos 0 -ℤ pos 1) × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × lo <ℤ low × hi <ℤ close) → result ≡ pos 3)
+    }
+{
+    if lo >= hi || low > close || close > high { return 0; }
+    let done = if side == 1 { high >= hi } else if side == -1 { low <= lo } else { return 0; };
+    let invalid = if side == 1 { close < lo } else { close > hi };
+    if done && invalid { 5 } else if done { 2 } else if invalid { 3 } else { 1 }
+}

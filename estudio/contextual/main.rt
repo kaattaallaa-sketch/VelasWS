@@ -1,0 +1,29 @@
+#[total]
+pub fn lifecycle(previous: i64, consumed: bool, invalidated: bool, conflict: bool) -> i64
+{
+    if previous == 2 || previous == 3 { return previous; }
+    if previous != 1 && previous != 4 { return 0; }
+    if consumed && invalidated { return 3; }
+    if invalidated { return 3; }
+    if consumed { return 2; }
+    if conflict { return 4; }
+    1
+}
+#[total]
+pub fn eligible(state: i64, activated: i64, trigger: i64, now: i64, last_entry: i64, fresh_pullback: bool, aligned: bool) -> bool
+{
+    state == 1 && activated >= 0 && trigger > activated && trigger <= now && trigger > last_entry && aligned && (last_entry < 0 || fresh_pullback)
+}
+#[total]
+pub fn main() -> u8 {
+    if lifecycle(2,false,false,false) != 2 { return 1; }
+    if lifecycle(3,false,false,false) != 3 { return 2; }
+    if lifecycle(1,false,false,true) != 4 { return 3; }
+    if lifecycle(4,false,false,false) != 1 { return 4; }
+    if eligible(1,10,9,12,-1,true,true) { return 5; }
+    if eligible(1,10,13,12,-1,true,true) { return 6; }
+    if eligible(1,10,12,12,12,true,true) { return 7; }
+    if eligible(1,10,14,14,12,false,true) { return 8; }
+    if !eligible(1,10,14,14,12,true,true) { return 9; }
+    0
+}

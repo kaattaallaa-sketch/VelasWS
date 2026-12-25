@@ -1,0 +1,17 @@
+#[total]
+pub fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    if !integral::swept(1, 1, 2, 100, 120, 98, 118) { return 1; }
+    if integral::event(1, 100, 120, 98, 118, 110) != 1 { return 2; }
+    let context = integral::merge(1, 0);
+    if context != 1 { return 3; }
+    let wait = integral::pending(false, true, false, false, true, false, false);
+    if !wait { return 4; }
+    if integral::state(wait, true, false, false, true, false, false) != 0 { return 5; }
+    if integral::classify(context, 1, true, wait) != 3 { return 6; }
+    match integral::target(1, 110, 120, 115, true, 3) {
+        Some(x) => if x == 120 { 0 } else { 7 },
+        None => 8,
+    }
+}

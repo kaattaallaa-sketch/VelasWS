@@ -1,0 +1,40 @@
+#[total]
+pub fn classify(context: i64, local: i64, renewed: bool, pending: bool) -> i64
+    ensures {
+        (context â‰¡ pos 5 â†’ result â‰¡ pos 5)
+        Ã— (local â‰¡ pos 5 â†’ result â‰¡ pos 5)
+        Ã— ((context â‰¡ pos 1 Ã— local â‰¡ (pos 0 -â„¤ pos 1)) â†’ result â‰¡ pos 2)
+        Ã— ((context â‰¡ (pos 0 -â„¤ pos 1) Ã— local â‰¡ pos 1) â†’ result â‰¡ pos 2)
+        Ã— (result â‰¡ pos 3 â†’ renewed â‰¡ true)
+        Ã— (result â‰¡ pos 3 â†’ pending â‰¡ true)
+    }
+{
+    if context == 5 || local == 5 { return 5; }
+    if (context != 1 && context != -1) || (local != 1 && local != -1) { return 0; }
+    if context != local { return 2; }
+    if pending { if renewed { 3 } else { 0 } } else { 1 }
+}
+#[total]
+pub fn target(side: i64, entry: i64, structural: i64, intermediate: i64, known: bool, state: i64) -> Option<i64>
+    ensures {
+        (x : ℤ) → result ≡ Some x →
+        ((side ≡ pos 1 → entry <ℤ x × x ≤ℤ structural)
+        × (side ≡ (pos 0 -ℤ pos 1) → x <ℤ entry × structural ≤ℤ x)
+        × (state ≡ pos 2 → known ≡ true × x ≡ intermediate))
+    }
+{
+    if state != 1 && state != 2 && state != 3 { return None; }
+    if side == 1 {
+        if structural <= entry { return None; }
+        if state == 2 {
+            if !known || intermediate <= entry || intermediate > structural { return None; }
+            Some(intermediate)
+        } else { Some(structural) }
+    } else if side == -1 {
+        if structural >= entry { return None; }
+        if state == 2 {
+            if !known || intermediate >= entry || intermediate < structural { return None; }
+            Some(intermediate)
+        } else { Some(structural) }
+    } else { None }
+}

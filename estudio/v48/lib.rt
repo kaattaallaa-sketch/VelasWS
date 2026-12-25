@@ -1,0 +1,13 @@
+#[total]
+pub fn event(side: i64, lo: i64, hi: i64, low: i64, high: i64, close: i64) -> i64
+    ensures {
+        ((side ≡ pos 1 × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × hi ≤ℤ high × close <ℤ lo) → result ≡ pos 5)
+        × ((side ≡ pos 1 × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × hi ≤ℤ high × lo ≤ℤ close) → result ≡ pos 2)
+        × ((side ≡ pos 1 × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × high <ℤ hi × close <ℤ lo) → result ≡ pos 3)
+    }
+{
+    if lo >= hi || low > close || close > high { return 0; }
+    let done = if side == 1 { high >= hi } else if side == -1 { low <= lo } else { return 0; };
+    let invalid = if side == 1 { close < lo } else { close > hi };
+    if done && invalid { 5 } else if done { 2 } else if invalid { 3 } else { 1 }
+}
