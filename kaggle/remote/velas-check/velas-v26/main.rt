@@ -1,0 +1,7 @@
+#[total]
+fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    let volume = velas::lots_floor(1000, 30, 5);
+    if volume == 30 { 0 } else { 1 }
+}

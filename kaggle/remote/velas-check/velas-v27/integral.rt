@@ -1,0 +1,374 @@
+ghost { from RattleIntegers.Integer use modulo, positive_part };
+
+// VelasWS core, traducido de WSCore.mqh (logica pura; sin MT5/IO).
+// Precios en puntos enteros (i64), tiempos en minutos de servidor.
+// Mapeo: Bar/Frame/State = structs; Crt/Third/Decide = fns con contrato.
+
+#[derive(Clone, Copy)]
+pub struct Bar {
+    t: i64,
+    o: i64,
+    h: i64,
+    l: i64,
+    c: i64,
+}
+
+#[derive(Drop)]
+pub struct Frame {
+    a: Bar,
+    b: Bar,
+    c: Bar,
+    d: Bar,
+    count: i64,
+}
+
+#[derive(Drop)]
+pub struct State {
+    m1: Frame,
+    m5: Frame,
+    m15: Frame,
+    m30: Frame,
+    h1: Frame,
+    h3: Frame,
+    h4: Frame,
+    d1: Frame,
+    br_h: i64,
+    br_l: i64,
+    peak_t: i64,
+    trough_t: i64,
+    ny_open: i64,
+}
+
+#[derive(Clone, Copy)]
+pub struct Signal {
+    dir: i64,
+    stop: i64,
+    goal: i64,
+    model: i64,
+}
+
+#[total]
+pub fn max_i(a: i64, b: i64) -> i64
+    ensures {
+        (a ≤ℤ result) × (b ≤ℤ result) ×
+        (result ≡ a ⊎ result ≡ b)
+    }
+{
+    if a > b { a } else { b }
+}
+
+#[total]
+pub fn min_i(a: i64, b: i64) -> i64
+    ensures {
+        (result ≤ℤ a) × (result ≤ℤ b) ×
+        (result ≡ a ⊎ result ≡ b)
+    }
+{
+    if a < b { a } else { b }
+}
+
+/// Vela valida: el orden OHLC que garantiza MT5, hecho predicado.
+pub fn valid(k: &Bar) -> bool {
+    k.l <= k.h && k.l <= k.o && k.o <= k.h && k.l <= k.c && k.c <= k.h
+}
+
+/// CRT: 1 = barrida bajista recuperada (compra), -1 = alcista (venta), 0 = nada.
+#[total]
+pub fn crt(range: &Bar, sweep: &Bar) -> i64
+    requires { ((range.now.l ≤ℤ range.now.h) × (range.now.l ≤ℤ range.now.o) × (range.now.o ≤ℤ range.now.h) × (range.now.l ≤ℤ range.now.c) × (range.now.c ≤ℤ range.now.h)) × (pos 0 ≤ℤ range.now.l) × (range.now.h <ℤ pos 100000000) × ((sweep.now.l ≤ℤ sweep.now.h) × (sweep.now.l ≤ℤ sweep.now.o) × (sweep.now.o ≤ℤ sweep.now.h) × (sweep.now.l ≤ℤ sweep.now.c) × (sweep.now.c ≤ℤ sweep.now.h)) × (pos 0 ≤ℤ sweep.now.l) × (sweep.now.h <ℤ pos 100000000) }
+    ensures {
+        (result ≡ pos 1 → (sweep.now.l <ℤ range.now.l) × (sweep.now.h <ℤ range.now.h) × (range.now.l <ℤ sweep.now.c) × (sweep.now.c <ℤ range.now.h))
+        × (result ≡ (pos 0 -ℤ pos 1) → (range.now.h <ℤ sweep.now.h) × (range.now.l <ℤ sweep.now.l) × (range.now.l <ℤ sweep.now.c) × (sweep.now.c <ℤ range.now.h))
+    }
+{
+    if sweep.c <= range.l || sweep.c >= range.h {
+        0
+    } else if sweep.l < range.l && sweep.h < range.h {
+        1
+    } else if sweep.h > range.h && sweep.l > range.l {
+        -1
+    } else {
+        0
+    }
+}
+
+#[total]
+pub fn breaks(dir: i64, before: i64, after: i64, line: i64) -> bool
+    requires { (dir ≡ pos 1 ⊎ dir ≡ (pos 0 -ℤ pos 1)) × (pos 0 ≤ℤ before) × (pos 0 ≤ℤ after) × (pos 0 ≤ℤ line) × (before <ℤ pos 100000000) × (after <ℤ pos 100000000) × (line <ℤ pos 100000000) }
+    ensures { result ≡ true → pos 0 <ℤ (dir *ℤ (after -ℤ line)) }
+{
+    dir * (before - line) <= 0 && dir * (after - line) > 0
+}
+
+/// Hay al menos 1R de recorrido hasta el objetivo.
+#[total]
+pub fn room(dir: i64, entry: i64, stop: i64, goal: i64) -> bool
+    requires { (dir ≡ pos 1 ⊎ dir ≡ (pos 0 -ℤ pos 1)) × (pos 0 ≤ℤ entry) × (pos 0 ≤ℤ stop) × (pos 0 ≤ℤ goal) × (entry <ℤ pos 100000000) × (stop <ℤ pos 100000000) × (goal <ℤ pos 100000000) }
+    ensures { result ≡ true → (pos 0 <ℤ (dir *ℤ (entry -ℤ stop))) × ((dir *ℤ (entry -ℤ stop)) ≤ℤ (dir *ℤ (goal -ℤ entry))) }
+{
+    let risk = dir * (entry - stop);
+    risk > 0 && dir * (goal - entry) >= risk
+}
+
+#[total]
+pub fn target(b: &Bar, dir: i64) -> i64
+    ensures { result ≡ b.now.h ⊎ result ≡ b.now.l }
+{
+    if dir > 0 { b.h } else { b.l }
+}
+
+#[total]
+pub fn edge(b: &Bar, dir: i64) -> i64
+    ensures { result ≡ b.now.h ⊎ result ≡ b.now.l }
+{
+    if dir > 0 { b.l } else { b.h }
+}
+
+#[total]
+pub fn reversal(f: &Frame, dir: i64) -> bool
+    requires { ((dir ≡ pos 1 ⊎ dir ≡ (pos 0 -ℤ pos 1))) × (((f.now.a.l ≤ℤ f.now.a.h) × (f.now.a.l ≤ℤ f.now.a.o) × (f.now.a.o ≤ℤ f.now.a.h) × (f.now.a.l ≤ℤ f.now.a.c) × (f.now.a.c ≤ℤ f.now.a.h) × (pos 0 ≤ℤ f.now.a.l) × (f.now.a.h <ℤ pos 100000000)) × ((f.now.b.l ≤ℤ f.now.b.h) × (f.now.b.l ≤ℤ f.now.b.o) × (f.now.b.o ≤ℤ f.now.b.h) × (f.now.b.l ≤ℤ f.now.b.c) × (f.now.b.c ≤ℤ f.now.b.h) × (pos 0 ≤ℤ f.now.b.l) × (f.now.b.h <ℤ pos 100000000))) }
+{
+    crt(&f.b, &f.a) == dir
+}
+
+/// Tercera vela: la 3a aun respeta el extremo barrido y no ha alcanzado el objetivo.
+#[total]
+pub fn third(f: &Frame, dir: i64) -> bool
+    requires { ((dir ≡ pos 1 ⊎ dir ≡ (pos 0 -ℤ pos 1))) × (((f.now.a.l ≤ℤ f.now.a.h) × (f.now.a.l ≤ℤ f.now.a.o) × (f.now.a.o ≤ℤ f.now.a.h) × (f.now.a.l ≤ℤ f.now.a.c) × (f.now.a.c ≤ℤ f.now.a.h) × (pos 0 ≤ℤ f.now.a.l) × (f.now.a.h <ℤ pos 100000000)) × ((f.now.b.l ≤ℤ f.now.b.h) × (f.now.b.l ≤ℤ f.now.b.o) × (f.now.b.o ≤ℤ f.now.b.h) × (f.now.b.l ≤ℤ f.now.b.c) × (f.now.b.c ≤ℤ f.now.b.h) × (pos 0 ≤ℤ f.now.b.l) × (f.now.b.h <ℤ pos 100000000)) × ((f.now.c.l ≤ℤ f.now.c.h) × (f.now.c.l ≤ℤ f.now.c.o) × (f.now.c.o ≤ℤ f.now.c.h) × (f.now.c.l ≤ℤ f.now.c.c) × (f.now.c.c ≤ℤ f.now.c.h) × (pos 0 ≤ℤ f.now.c.l) × (f.now.c.h <ℤ pos 100000000))) }
+    ensures { result ≡ true → ((dir ≡ pos 1 × (f.now.b.l <ℤ f.now.c.l) × (f.now.b.h <ℤ f.now.c.h) × (f.now.c.l <ℤ f.now.b.c) × (f.now.b.c <ℤ f.now.c.h)) ⊎ (dir ≡ (pos 0 -ℤ pos 1) × (f.now.c.h <ℤ f.now.b.h) × (f.now.c.l <ℤ f.now.b.l) × (f.now.c.l <ℤ f.now.b.c) × (f.now.b.c <ℤ f.now.c.h))) }
+{
+    crt(&f.c, &f.b) == dir
+        && dir * (target(&f.c, dir) - target(&f.a, dir)) > 0
+        && dir * (edge(&f.a, dir) - edge(&f.b, dir)) > 0
+}
+
+impl Frame {
+    pub fn new() -> Frame {
+        let z = Bar { t: 0, o: 0, h: 0, l: 0, c: 0 };
+        Frame { a: z, b: z, c: z, d: z, count: 0 }
+    }
+
+    /// Agrega un minuto cerrado en su cubo de `size` minutos (ancla `offset`).
+    pub fn push(&mut self, k: &Bar, size: i64, offset: i64)
+        requires { ((pos 0 <ℤ size) × (offset ≤ℤ k.now.t) × (k.now.t <ℤ pos 100000000)) × (pos 0 ≤ℤ offset) }
+    {
+        let start = k.t - (k.t - offset) % size;
+        if self.count == 0 || start != self.a.t {
+            self.d = self.c;
+            self.c = self.b;
+            self.b = self.a;
+            self.a = Bar { t: start, o: k.o, h: k.h, l: k.l, c: k.c };
+            if self.count < 9223372036854775807 {
+                self.count += 1;
+            }
+        } else {
+            if k.h > self.a.h { self.a.h = k.h; }
+            if k.l < self.a.l { self.a.l = k.l; }
+            self.a.c = k.c;
+        }
+    }
+}
+
+impl State {
+    pub fn new() -> State {
+        State {
+            m1: Frame::new(), m5: Frame::new(), m15: Frame::new(), m30: Frame::new(),
+            h1: Frame::new(), h3: Frame::new(), h4: Frame::new(), d1: Frame::new(),
+            br_h: 0, br_l: 0, peak_t: 0, trough_t: 0, ny_open: 0,
+        }
+    }
+
+    pub fn add(&mut self, k: &Bar)
+        requires { ((k.now.l ≤ℤ k.now.h) × (k.now.l ≤ℤ k.now.o) × (k.now.o ≤ℤ k.now.h) × (k.now.l ≤ℤ k.now.c) × (k.now.c ≤ℤ k.now.h)) × (pos 0 ≤ℤ k.now.l) × (k.now.h <ℤ pos 100000000) × (pos 60 ≤ℤ k.now.t) × (k.now.t <ℤ pos 100000000) }
+    {
+        if self.m1.count > 0 && k.t <= self.m1.a.t { return; }
+        if k.t / 1440 != self.m1.a.t / 1440 { self.ny_open = 0; }
+        if k.t % 1440 >= 990 && k.t % 1440 < 1050 && self.ny_open == 0 {
+            self.ny_open = k.o;
+        }
+        self.m1.push(k, 1, 0);
+        self.m5.push(k, 5, 0);
+        self.m15.push(k, 15, 0);
+        self.m30.push(k, 30, 0);
+        self.h1.push(k, 60, 0);
+        self.h3.push(k, 180, 60);
+        self.h4.push(k, 240, 0);
+        self.d1.push(k, 1440, 0);
+        if self.m1.count >= 3 {
+            let b = &self.m1.b;
+            let c = &self.m1.c;
+            if b.h >= c.h && b.h > k.h {
+                self.br_h = b.h;
+                self.peak_t = b.t;
+            }
+            if b.l <= c.l && b.l < k.l {
+                self.br_l = b.l;
+                self.trough_t = b.t;
+            }
+        }
+    }
+
+    /// Pivote M1 (3 velas) roto por cierre, vigente <= 30 minutos.
+    #[total]
+    pub fn breaker(&self, dir: i64) -> bool
+        requires { ((dir ≡ pos 1 ⊎ dir ≡ (pos 0 -ℤ pos 1))) × (((pos 0 ≤ℤ self.now.m1.a.t) × (self.now.m1.a.t <ℤ pos 100000000)) × ((pos 0 ≤ℤ self.now.peak_t) × (self.now.peak_t <ℤ pos 100000000)) × ((pos 0 ≤ℤ self.now.trough_t) × (self.now.trough_t <ℤ pos 100000000)) × ((pos 0 ≤ℤ self.now.br_h) × (self.now.br_h <ℤ pos 100000000)) × ((pos 0 ≤ℤ self.now.br_l) × (self.now.br_l <ℤ pos 100000000)) × ((pos 0 ≤ℤ self.now.m1.a.c) × (self.now.m1.a.c <ℤ pos 100000000)) × ((pos 0 ≤ℤ self.now.m1.b.c) × (self.now.m1.b.c <ℤ pos 100000000))) }
+    {
+        let level = if dir > 0 { self.br_h } else { self.br_l };
+        let t = if dir > 0 { self.peak_t } else { self.trough_t };
+        level > 0 && t <= self.m1.a.t && self.m1.a.t - t <= 30 && breaks(dir, self.m1.b.c, self.m1.a.c, level)
+    }
+}
+
+/// Ventana de entrada por minuto de servidor; -1 = ninguna. Disjuntas por construccion.
+#[total]
+pub fn slot(t: i64) -> i64
+    ensures { result ≡ (pos 0 -ℤ pos 1) ⊎ result ≡ pos 0 ⊎ result ≡ pos 1 ⊎ result ≡ pos 2 ⊎ result ≡ pos 3 }
+{
+    if t >= 300 && t < 390 { 0 }
+    else if t >= 600 && t < 690 { 1 }
+    else if (t >= 991 && t < 1050) || (t >= 1081 && t < 1110) { 2 }
+    else if t >= 1260 && t < 1320 { 3 }
+    else { -1 }
+}
+
+/// Pascua gregoriana (computus de Meeus) menos 2 dias: ¿es `day` Viernes Santo?
+/// `day` = dias desde 1970-01-01 (jueves); por eso `day % 7 == 1` filtra viernes.
+#[total]
+pub fn good_friday(day: i64) -> bool
+    requires { (pos 0 ≤ℤ day) × (day <ℤ pos 100000000) }
+{
+    if day % 7 != 1 { return false; }
+    let y = 1970 + day * 400 / 146097;
+    let a = y % 19;
+    let b = y / 100;
+    let c = y % 100;
+    let d = b / 4;
+    let e = b % 4;
+    let f = (b + 8) / 25;
+    let g = (b - f + 1) / 3;
+    let h = (19 * a + b - d - g + 15) % 30;
+    let i = c / 4;
+    let k = c % 4;
+    let l = (32 + 2 * e + 2 * i - h - k) % 7;
+    let m = (a + 11 * h + 22 * l) / 451;
+    let z = h + l - 7 * m + 114;
+    let first = 365 * (y - 1970) + (y - 1) / 4 - (y - 1) / 100 + (y - 1) / 400 - 477;
+    let leap = if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) { 1 } else { 0 };
+    let easter = first + leap + (if z / 31 == 3 { 59 } else { 90 }) + z % 31;
+    day == easter - 2
+}
+
+#[total]
+pub fn end_time(slot: i64, day: i64) -> i64
+    requires {
+        (pos 0 ≤ℤ day) ×
+        (day <ℤ pos 100000000)
+    }
+{
+    if good_friday(day) { 900 }
+    else if slot == 0 { 1020 }
+    else if slot == 1 || slot == 2 { 1140 }
+    else { 1350 }
+}
+
+/// Senal completa del EA. `None` = sin entrada valida (no es un error).
+#[total]
+pub fn decide(
+    v: &State, minute: i64, bid: i64, spread: i64, occupied: i64,
+) -> Option<Signal>
+    requires { ((pos 1440 ≤ℤ minute) × (minute <ℤ pos 100000000) × (pos 0 ≤ℤ bid) × (bid <ℤ pos 100000000) × (pos 0 ≤ℤ spread) × (spread ≤ℤ pos 450)) × ((((v.now.m1.a.l ≤ℤ v.now.m1.a.h) × (v.now.m1.a.l ≤ℤ v.now.m1.a.o) × (v.now.m1.a.o ≤ℤ v.now.m1.a.h) × (v.now.m1.a.l ≤ℤ v.now.m1.a.c) × (v.now.m1.a.c ≤ℤ v.now.m1.a.h) × (pos 0 ≤ℤ v.now.m1.a.l) × (v.now.m1.a.h <ℤ pos 100000000)) × ((v.now.m1.b.l ≤ℤ v.now.m1.b.h) × (v.now.m1.b.l ≤ℤ v.now.m1.b.o) × (v.now.m1.b.o ≤ℤ v.now.m1.b.h) × (v.now.m1.b.l ≤ℤ v.now.m1.b.c) × (v.now.m1.b.c ≤ℤ v.now.m1.b.h) × (pos 0 ≤ℤ v.now.m1.b.l) × (v.now.m1.b.h <ℤ pos 100000000)) × ((v.now.m1.c.l ≤ℤ v.now.m1.c.h) × (v.now.m1.c.l ≤ℤ v.now.m1.c.o) × (v.now.m1.c.o ≤ℤ v.now.m1.c.h) × (v.now.m1.c.l ≤ℤ v.now.m1.c.c) × (v.now.m1.c.c ≤ℤ v.now.m1.c.h) × (pos 0 ≤ℤ v.now.m1.c.l) × (v.now.m1.c.h <ℤ pos 100000000)) × ((v.now.m1.d.l ≤ℤ v.now.m1.d.h) × (v.now.m1.d.l ≤ℤ v.now.m1.d.o) × (v.now.m1.d.o ≤ℤ v.now.m1.d.h) × (v.now.m1.d.l ≤ℤ v.now.m1.d.c) × (v.now.m1.d.c ≤ℤ v.now.m1.d.h) × (pos 0 ≤ℤ v.now.m1.d.l) × (v.now.m1.d.h <ℤ pos 100000000))) × (((v.now.m5.a.l ≤ℤ v.now.m5.a.h) × (v.now.m5.a.l ≤ℤ v.now.m5.a.o) × (v.now.m5.a.o ≤ℤ v.now.m5.a.h) × (v.now.m5.a.l ≤ℤ v.now.m5.a.c) × (v.now.m5.a.c ≤ℤ v.now.m5.a.h) × (pos 0 ≤ℤ v.now.m5.a.l) × (v.now.m5.a.h <ℤ pos 100000000)) × ((v.now.m5.b.l ≤ℤ v.now.m5.b.h) × (v.now.m5.b.l ≤ℤ v.now.m5.b.o) × (v.now.m5.b.o ≤ℤ v.now.m5.b.h) × (v.now.m5.b.l ≤ℤ v.now.m5.b.c) × (v.now.m5.b.c ≤ℤ v.now.m5.b.h) × (pos 0 ≤ℤ v.now.m5.b.l) × (v.now.m5.b.h <ℤ pos 100000000)) × ((v.now.m5.c.l ≤ℤ v.now.m5.c.h) × (v.now.m5.c.l ≤ℤ v.now.m5.c.o) × (v.now.m5.c.o ≤ℤ v.now.m5.c.h) × (v.now.m5.c.l ≤ℤ v.now.m5.c.c) × (v.now.m5.c.c ≤ℤ v.now.m5.c.h) × (pos 0 ≤ℤ v.now.m5.c.l) × (v.now.m5.c.h <ℤ pos 100000000)) × ((v.now.m5.d.l ≤ℤ v.now.m5.d.h) × (v.now.m5.d.l ≤ℤ v.now.m5.d.o) × (v.now.m5.d.o ≤ℤ v.now.m5.d.h) × (v.now.m5.d.l ≤ℤ v.now.m5.d.c) × (v.now.m5.d.c ≤ℤ v.now.m5.d.h) × (pos 0 ≤ℤ v.now.m5.d.l) × (v.now.m5.d.h <ℤ pos 100000000))) × (((v.now.m15.a.l ≤ℤ v.now.m15.a.h) × (v.now.m15.a.l ≤ℤ v.now.m15.a.o) × (v.now.m15.a.o ≤ℤ v.now.m15.a.h) × (v.now.m15.a.l ≤ℤ v.now.m15.a.c) × (v.now.m15.a.c ≤ℤ v.now.m15.a.h) × (pos 0 ≤ℤ v.now.m15.a.l) × (v.now.m15.a.h <ℤ pos 100000000)) × ((v.now.m15.b.l ≤ℤ v.now.m15.b.h) × (v.now.m15.b.l ≤ℤ v.now.m15.b.o) × (v.now.m15.b.o ≤ℤ v.now.m15.b.h) × (v.now.m15.b.l ≤ℤ v.now.m15.b.c) × (v.now.m15.b.c ≤ℤ v.now.m15.b.h) × (pos 0 ≤ℤ v.now.m15.b.l) × (v.now.m15.b.h <ℤ pos 100000000)) × ((v.now.m15.c.l ≤ℤ v.now.m15.c.h) × (v.now.m15.c.l ≤ℤ v.now.m15.c.o) × (v.now.m15.c.o ≤ℤ v.now.m15.c.h) × (v.now.m15.c.l ≤ℤ v.now.m15.c.c) × (v.now.m15.c.c ≤ℤ v.now.m15.c.h) × (pos 0 ≤ℤ v.now.m15.c.l) × (v.now.m15.c.h <ℤ pos 100000000)) × ((v.now.m15.d.l ≤ℤ v.now.m15.d.h) × (v.now.m15.d.l ≤ℤ v.now.m15.d.o) × (v.now.m15.d.o ≤ℤ v.now.m15.d.h) × (v.now.m15.d.l ≤ℤ v.now.m15.d.c) × (v.now.m15.d.c ≤ℤ v.now.m15.d.h) × (pos 0 ≤ℤ v.now.m15.d.l) × (v.now.m15.d.h <ℤ pos 100000000))) × (((v.now.m30.a.l ≤ℤ v.now.m30.a.h) × (v.now.m30.a.l ≤ℤ v.now.m30.a.o) × (v.now.m30.a.o ≤ℤ v.now.m30.a.h) × (v.now.m30.a.l ≤ℤ v.now.m30.a.c) × (v.now.m30.a.c ≤ℤ v.now.m30.a.h) × (pos 0 ≤ℤ v.now.m30.a.l) × (v.now.m30.a.h <ℤ pos 100000000)) × ((v.now.m30.b.l ≤ℤ v.now.m30.b.h) × (v.now.m30.b.l ≤ℤ v.now.m30.b.o) × (v.now.m30.b.o ≤ℤ v.now.m30.b.h) × (v.now.m30.b.l ≤ℤ v.now.m30.b.c) × (v.now.m30.b.c ≤ℤ v.now.m30.b.h) × (pos 0 ≤ℤ v.now.m30.b.l) × (v.now.m30.b.h <ℤ pos 100000000)) × ((v.now.m30.c.l ≤ℤ v.now.m30.c.h) × (v.now.m30.c.l ≤ℤ v.now.m30.c.o) × (v.now.m30.c.o ≤ℤ v.now.m30.c.h) × (v.now.m30.c.l ≤ℤ v.now.m30.c.c) × (v.now.m30.c.c ≤ℤ v.now.m30.c.h) × (pos 0 ≤ℤ v.now.m30.c.l) × (v.now.m30.c.h <ℤ pos 100000000)) × ((v.now.m30.d.l ≤ℤ v.now.m30.d.h) × (v.now.m30.d.l ≤ℤ v.now.m30.d.o) × (v.now.m30.d.o ≤ℤ v.now.m30.d.h) × (v.now.m30.d.l ≤ℤ v.now.m30.d.c) × (v.now.m30.d.c ≤ℤ v.now.m30.d.h) × (pos 0 ≤ℤ v.now.m30.d.l) × (v.now.m30.d.h <ℤ pos 100000000))) × (((v.now.h1.a.l ≤ℤ v.now.h1.a.h) × (v.now.h1.a.l ≤ℤ v.now.h1.a.o) × (v.now.h1.a.o ≤ℤ v.now.h1.a.h) × (v.now.h1.a.l ≤ℤ v.now.h1.a.c) × (v.now.h1.a.c ≤ℤ v.now.h1.a.h) × (pos 0 ≤ℤ v.now.h1.a.l) × (v.now.h1.a.h <ℤ pos 100000000)) × ((v.now.h1.b.l ≤ℤ v.now.h1.b.h) × (v.now.h1.b.l ≤ℤ v.now.h1.b.o) × (v.now.h1.b.o ≤ℤ v.now.h1.b.h) × (v.now.h1.b.l ≤ℤ v.now.h1.b.c) × (v.now.h1.b.c ≤ℤ v.now.h1.b.h) × (pos 0 ≤ℤ v.now.h1.b.l) × (v.now.h1.b.h <ℤ pos 100000000)) × ((v.now.h1.c.l ≤ℤ v.now.h1.c.h) × (v.now.h1.c.l ≤ℤ v.now.h1.c.o) × (v.now.h1.c.o ≤ℤ v.now.h1.c.h) × (v.now.h1.c.l ≤ℤ v.now.h1.c.c) × (v.now.h1.c.c ≤ℤ v.now.h1.c.h) × (pos 0 ≤ℤ v.now.h1.c.l) × (v.now.h1.c.h <ℤ pos 100000000)) × ((v.now.h1.d.l ≤ℤ v.now.h1.d.h) × (v.now.h1.d.l ≤ℤ v.now.h1.d.o) × (v.now.h1.d.o ≤ℤ v.now.h1.d.h) × (v.now.h1.d.l ≤ℤ v.now.h1.d.c) × (v.now.h1.d.c ≤ℤ v.now.h1.d.h) × (pos 0 ≤ℤ v.now.h1.d.l) × (v.now.h1.d.h <ℤ pos 100000000))) × (((v.now.h3.a.l ≤ℤ v.now.h3.a.h) × (v.now.h3.a.l ≤ℤ v.now.h3.a.o) × (v.now.h3.a.o ≤ℤ v.now.h3.a.h) × (v.now.h3.a.l ≤ℤ v.now.h3.a.c) × (v.now.h3.a.c ≤ℤ v.now.h3.a.h) × (pos 0 ≤ℤ v.now.h3.a.l) × (v.now.h3.a.h <ℤ pos 100000000)) × ((v.now.h3.b.l ≤ℤ v.now.h3.b.h) × (v.now.h3.b.l ≤ℤ v.now.h3.b.o) × (v.now.h3.b.o ≤ℤ v.now.h3.b.h) × (v.now.h3.b.l ≤ℤ v.now.h3.b.c) × (v.now.h3.b.c ≤ℤ v.now.h3.b.h) × (pos 0 ≤ℤ v.now.h3.b.l) × (v.now.h3.b.h <ℤ pos 100000000)) × ((v.now.h3.c.l ≤ℤ v.now.h3.c.h) × (v.now.h3.c.l ≤ℤ v.now.h3.c.o) × (v.now.h3.c.o ≤ℤ v.now.h3.c.h) × (v.now.h3.c.l ≤ℤ v.now.h3.c.c) × (v.now.h3.c.c ≤ℤ v.now.h3.c.h) × (pos 0 ≤ℤ v.now.h3.c.l) × (v.now.h3.c.h <ℤ pos 100000000)) × ((v.now.h3.d.l ≤ℤ v.now.h3.d.h) × (v.now.h3.d.l ≤ℤ v.now.h3.d.o) × (v.now.h3.d.o ≤ℤ v.now.h3.d.h) × (v.now.h3.d.l ≤ℤ v.now.h3.d.c) × (v.now.h3.d.c ≤ℤ v.now.h3.d.h) × (pos 0 ≤ℤ v.now.h3.d.l) × (v.now.h3.d.h <ℤ pos 100000000))) × (((v.now.h4.a.l ≤ℤ v.now.h4.a.h) × (v.now.h4.a.l ≤ℤ v.now.h4.a.o) × (v.now.h4.a.o ≤ℤ v.now.h4.a.h) × (v.now.h4.a.l ≤ℤ v.now.h4.a.c) × (v.now.h4.a.c ≤ℤ v.now.h4.a.h) × (pos 0 ≤ℤ v.now.h4.a.l) × (v.now.h4.a.h <ℤ pos 100000000)) × ((v.now.h4.b.l ≤ℤ v.now.h4.b.h) × (v.now.h4.b.l ≤ℤ v.now.h4.b.o) × (v.now.h4.b.o ≤ℤ v.now.h4.b.h) × (v.now.h4.b.l ≤ℤ v.now.h4.b.c) × (v.now.h4.b.c ≤ℤ v.now.h4.b.h) × (pos 0 ≤ℤ v.now.h4.b.l) × (v.now.h4.b.h <ℤ pos 100000000)) × ((v.now.h4.c.l ≤ℤ v.now.h4.c.h) × (v.now.h4.c.l ≤ℤ v.now.h4.c.o) × (v.now.h4.c.o ≤ℤ v.now.h4.c.h) × (v.now.h4.c.l ≤ℤ v.now.h4.c.c) × (v.now.h4.c.c ≤ℤ v.now.h4.c.h) × (pos 0 ≤ℤ v.now.h4.c.l) × (v.now.h4.c.h <ℤ pos 100000000)) × ((v.now.h4.d.l ≤ℤ v.now.h4.d.h) × (v.now.h4.d.l ≤ℤ v.now.h4.d.o) × (v.now.h4.d.o ≤ℤ v.now.h4.d.h) × (v.now.h4.d.l ≤ℤ v.now.h4.d.c) × (v.now.h4.d.c ≤ℤ v.now.h4.d.h) × (pos 0 ≤ℤ v.now.h4.d.l) × (v.now.h4.d.h <ℤ pos 100000000))) × (((v.now.d1.a.l ≤ℤ v.now.d1.a.h) × (v.now.d1.a.l ≤ℤ v.now.d1.a.o) × (v.now.d1.a.o ≤ℤ v.now.d1.a.h) × (v.now.d1.a.l ≤ℤ v.now.d1.a.c) × (v.now.d1.a.c ≤ℤ v.now.d1.a.h) × (pos 0 ≤ℤ v.now.d1.a.l) × (v.now.d1.a.h <ℤ pos 100000000)) × ((v.now.d1.b.l ≤ℤ v.now.d1.b.h) × (v.now.d1.b.l ≤ℤ v.now.d1.b.o) × (v.now.d1.b.o ≤ℤ v.now.d1.b.h) × (v.now.d1.b.l ≤ℤ v.now.d1.b.c) × (v.now.d1.b.c ≤ℤ v.now.d1.b.h) × (pos 0 ≤ℤ v.now.d1.b.l) × (v.now.d1.b.h <ℤ pos 100000000)) × ((v.now.d1.c.l ≤ℤ v.now.d1.c.h) × (v.now.d1.c.l ≤ℤ v.now.d1.c.o) × (v.now.d1.c.o ≤ℤ v.now.d1.c.h) × (v.now.d1.c.l ≤ℤ v.now.d1.c.c) × (v.now.d1.c.c ≤ℤ v.now.d1.c.h) × (pos 0 ≤ℤ v.now.d1.c.l) × (v.now.d1.c.h <ℤ pos 100000000)) × ((v.now.d1.d.l ≤ℤ v.now.d1.d.h) × (v.now.d1.d.l ≤ℤ v.now.d1.d.o) × (v.now.d1.d.o ≤ℤ v.now.d1.d.h) × (v.now.d1.d.l ≤ℤ v.now.d1.d.c) × (v.now.d1.d.c ≤ℤ v.now.d1.d.h) × (pos 0 ≤ℤ v.now.d1.d.l) × (v.now.d1.d.h <ℤ pos 100000000))) × ((pos 0 ≤ℤ v.now.m1.a.t) × (v.now.m1.a.t <ℤ pos 100000000)) × ((pos 0 ≤ℤ v.now.peak_t) × (v.now.peak_t <ℤ pos 100000000)) × ((pos 0 ≤ℤ v.now.trough_t) × (v.now.trough_t <ℤ pos 100000000)) × ((pos 0 ≤ℤ v.now.br_h) × (v.now.br_h <ℤ pos 100000000)) × ((pos 0 ≤ℤ v.now.br_l) × (v.now.br_l <ℤ pos 100000000)) × ((pos 0 ≤ℤ v.now.ny_open) × (v.now.ny_open <ℤ pos 100000000))) }
+    ensures {
+        (s : Signal) → result ≡ Some s →
+        ((s.dir ≡ pos 1) ⊎ (s.dir ≡ (pos 0 -ℤ pos 1)))
+        × (((s.dir ≡ pos 1) → pos 0 <ℤ ((bid +ℤ spread) -ℤ s.stop)) × ((s.dir ≡ (pos 0 -ℤ pos 1)) → pos 0 <ℤ (s.stop -ℤ bid)))
+        × (((s.dir ≡ pos 1) → pos 0 <ℤ (s.goal -ℤ (bid +ℤ spread))) × ((s.dir ≡ (pos 0 -ℤ pos 1)) → pos 0 <ℤ (bid -ℤ s.goal)))
+        × (((s.dir ≡ pos 1) → (s.goal -ℤ (bid +ℤ spread)) ≡ (pos 2 *ℤ ((bid +ℤ spread) -ℤ s.stop))) × ((s.dir ≡ (pos 0 -ℤ pos 1)) → (bid -ℤ s.goal) ≡ (pos 2 *ℤ (s.stop -ℤ bid))))
+        × (((s.dir ≡ pos 1) → (pos 4 *ℤ spread) ≤ℤ ((bid +ℤ spread) -ℤ s.stop)) × ((s.dir ≡ (pos 0 -ℤ pos 1)) → (pos 4 *ℤ spread) ≤ℤ (s.stop -ℤ bid)))
+        × ((pos 1 ≤ℤ s.model) × (s.model ≤ℤ pos 4))
+    }
+{
+    let slot = slot(minute % 1440);
+    let bit = match slot { 0 => 1, 1 => 2, 2 => 4, 3 => 8, _ => 0 };
+    if slot < 0 || occupied & bit != 0 || (slot < 3 && occupied != 0) {
+        return None;
+    }
+    if v.d1.count < 3 || v.m1.a.t != minute - 1 || bid <= 0 { return None; }
+    let reduced = good_friday(minute / 1440);
+    if (slot == 1 && !reduced) || (slot >= 2 && reduced) { return None; }
+
+    let close = v.m1.a.c;
+    let mut dir = 1;
+    if slot == 0 {
+        if v.d1.b.c >= v.d1.b.o { return None; }
+        let ok = reversal(&v.h1, 1) || third(&v.h1, 1)
+            || reversal(&v.h3, 1) || third(&v.h3, 1)
+            || reversal(&v.h4, 1) || third(&v.h4, 1)
+            || reversal(&v.d1, 1) || third(&v.d1, 1);
+        if !ok { return None; }
+    }
+    if slot == 1 {
+        dir = if close >= v.d1.a.o { 1 } else { -1 };
+    }
+    if slot == 2 {
+        let anchor = if minute % 1440 >= 1081 { v.h3.a.o } else { v.ny_open };
+        if anchor == 0 || close == anchor { return None; }
+        dir = if close > anchor { 1 } else { -1 };
+    }
+    if slot == 3 {
+        let mid = (v.d1.a.h + v.d1.a.l) / 2;
+        if close == mid { return None; }
+        dir = if close > mid { 1 } else { -1 };
+    }
+    if slot >= 2 && dir * (close - v.h3.a.o) <= 0 { return None; }
+    if !v.breaker(dir) || dir * (close - v.m1.a.o) <= 0 { return None; }
+
+    let higher = reversal(&v.h1, dir) || reversal(&v.h3, dir) || reversal(&v.h4, dir);
+    let raid = reversal(&v.m15, dir) || reversal(&v.m5, dir);
+    let next = third(&v.m5, dir) || third(&v.m15, dir) || third(&v.h1, dir);
+    let wick = dir * (edge(&v.h1.a, dir) - v.h1.a.o) < 0
+        || dir * (edge(&v.m15.a, dir) - v.m15.a.o) < 0;
+    if !higher && !raid && !next && !((slot == 1 || slot == 2) && wick) {
+        return None;
+    }
+    // Produccion (mejora B): en Asia (slot 0) solo estructura; en NY (slot 2) solo
+    // estructura o PO3 (fuera barridos raid y terceras).
+    if slot == 0 && !higher { return None; }
+    if slot == 2 && !higher && (raid || next) { return None; }
+    let model = if higher { 1 } else if raid { 2 } else if next { 3 } else { 4 };
+
+    // Riesgo: max(estructural, 40% del rango D1 previo acotado a precio/60, precio/500).
+    // Si el estructural exige mas de precio/80 se descarta la senal.
+    let entry = bid + if dir > 0 { spread } else { 0 };
+    let base = dir * (entry - edge(&v.h1.a, dir)) + spread;
+    if base > entry / 80 { return None; }
+    let width = min_i((v.d1.b.h - v.d1.b.l) * 2 / 5, entry / 60);
+    let risk = max_i(base, max_i(width, entry / 500));
+    if risk < 4 * spread || risk < 1 || dir * (bid - close) > risk / 10 {
+        return None;
+    }
+    let stop = entry - dir * risk;
+    let amt = 2 * risk;
+    let goal = entry + dir * amt;
+    if entry < 0 || entry >= 100000000
+        || stop < 0 || stop >= 100000000
+        || goal < 0 || goal >= 100000000 {
+        return None;
+    }
+    if !room(dir, entry, stop, goal) { return None; }
+    Some(Signal { dir, stop, goal, model })
+}
+
+/// Lotes admisibles: el mayor multiplo de `step` cuyo riesgo no excede `budget`.
+/// (Sustituye al calculo MT5 Size(): loss/margin por lote entran como datos.)
+#[total]
+pub fn lots_floor(budget: i64, per_lot: i64, step: i64) -> i64
+    requires { (pos 0 ≤ℤ budget) × (pos 0 <ℤ per_lot) × (pos 0 <ℤ step) }
+    ensures {
+        (pos 0 ≤ℤ result)
+        × (modulo result (positive_part step) ≡ 0)
+        × ((result *ℤ per_lot) ≤ℤ budget)
+        × (budget <ℤ ((result +ℤ step) *ℤ per_lot))
+    }
+{
+    (budget / per_lot / step) * step
+}

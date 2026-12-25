@@ -1,0 +1,36 @@
+#[total]
+pub fn choose(a: bool, b: bool) -> i64
+    ensures {
+        ((a ≡ true × b ≡ false) → result ≡ pos 1)
+        × ((a ≡ false × b ≡ true) → result ≡ pos 2)
+        × ((a ≡ true × b ≡ true) → result ≡ pos 0)
+        × ((a ≡ false × b ≡ false) → result ≡ pos 0)
+    }
+{
+    if a && !b { 1 } else if b && !a { 2 } else { 0 }
+}
+
+#[total]
+pub fn eligible(state: i64, bias: i64, side: i64, valid: bool, renewed: bool, known: bool, room: bool) -> bool
+    ensures {
+        (result ≡ true → (valid ≡ true × known ≡ true × room ≡ true))
+        × (valid ≡ false → result ≡ false)
+        × (known ≡ false → result ≡ false)
+        × (room ≡ false → result ≡ false)
+        × (state ≡ pos 5 → result ≡ false)
+        × ((state ≡ pos 1 × bias ≡ pos 1 × side ≡ pos 1 × valid ≡ true × known ≡ true × room ≡ true) → result ≡ true)
+        × ((state ≡ pos 1 × bias ≡ (pos 0 -ℤ pos 1) × side ≡ (pos 0 -ℤ pos 1) × valid ≡ true × known ≡ true × room ≡ true) → result ≡ true)
+        × ((state ≡ pos 2 × bias ≡ pos 1 × side ≡ (pos 0 -ℤ pos 1) × valid ≡ true × known ≡ true × room ≡ true) → result ≡ true)
+        × ((state ≡ pos 2 × bias ≡ (pos 0 -ℤ pos 1) × side ≡ pos 1 × valid ≡ true × known ≡ true × room ≡ true) → result ≡ true)
+        × ((state ≡ pos 3 × renewed ≡ false) → result ≡ false)
+        × ((state ≡ pos 3 × bias ≡ pos 1 × side ≡ pos 1 × valid ≡ true × known ≡ true × room ≡ true × renewed ≡ true) → result ≡ true)
+        × ((state ≡ pos 3 × bias ≡ (pos 0 -ℤ pos 1) × side ≡ (pos 0 -ℤ pos 1) × valid ≡ true × known ≡ true × room ≡ true × renewed ≡ true) → result ≡ true)
+    }
+{
+    if !valid || !known || !room { return false; }
+    if bias != 1 && bias != -1 { return false; }
+    if state == 1 { side == bias }
+    else if state == 2 { side != bias && (side == 1 || side == -1) }
+    else if state == 3 { side == bias && renewed }
+    else { false }
+}

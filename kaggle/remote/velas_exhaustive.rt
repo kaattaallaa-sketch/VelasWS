@@ -1,0 +1,38 @@
+#[total]
+pub fn lifecycle(previous: i64, consumed: bool, invalidated: bool, conflict: bool) -> i64
+{
+    if previous == 2 || previous == 3 { return previous; }
+    if previous != 1 && previous != 4 { return 0; }
+    if consumed && invalidated { return 3; }
+    if invalidated { return 3; }
+    if consumed { return 2; }
+    if conflict { return 4; }
+    1
+}
+#[total]
+pub fn eligible(state: i64, activated: i64, trigger: i64, now: i64, last_entry: i64, fresh_pullback: bool, aligned: bool) -> bool
+{
+    state == 1 && activated >= 0 && trigger > activated && trigger <= now && trigger > last_entry && aligned && (last_entry < 0 || fresh_pullback)
+}
+#[total]
+pub fn main() -> u8 {
+    let mut s: i64 = -1;
+    while s <= 5 {
+        let mut a: i64 = 0;
+        while a < 8 {
+            let c = a % 2 == 1;
+            let i = (a / 2) % 2 == 1;
+            let f = a / 4 == 1;
+            let r = lifecycle(s,c,i,f);
+            if (s == 2 || s == 3) && r != s { return 1; }
+            if (s == 1 || s == 4) && i && r != 3 { return 2; }
+            if (s == 1 || s == 4) && !i && c && r != 2 { return 3; }
+            if (s == 1 || s == 4) && !i && !c && f && r != 4 { return 4; }
+            if (s == 1 || s == 4) && !i && !c && !f && r != 1 { return 5; }
+            if s != 1 && s != 2 && s != 3 && s != 4 && r != 0 { return 6; }
+            a += 1;
+        }
+        s += 1;
+    }
+    0
+}

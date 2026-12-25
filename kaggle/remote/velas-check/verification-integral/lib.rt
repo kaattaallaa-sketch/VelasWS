@@ -1,0 +1,164 @@
+#[total]
+pub fn pending(old: bool, valid: bool, conflict: bool, completed: bool, opposed: bool, aligned: bool, renewed: bool) -> bool
+    ensures {
+        (valid ≡ false → result ≡ false)
+        × ((valid ≡ true × conflict ≡ true) → result ≡ old)
+        × ((valid ≡ true × conflict ≡ false × aligned ≡ false × opposed ≡ true) → result ≡ true)
+        × ((valid ≡ true × conflict ≡ false × completed ≡ false × opposed ≡ false × renewed ≡ false) → result ≡ old)
+    }
+{
+    if !valid { false }
+    else if conflict || (aligned && opposed) { old }
+    else if completed || opposed { true }
+    else if aligned && renewed { false }
+    else { old }
+}
+
+#[total]
+pub fn state(waiting: bool, valid: bool, conflict: bool, completed: bool, aligned: bool, opposed: bool, renewed: bool) -> i64
+    ensures {
+        (valid ≡ false → result ≡ pos 6)
+        × ((valid ≡ true × conflict ≡ true) → result ≡ pos 5)
+        × ((valid ≡ true × aligned ≡ true × opposed ≡ true) → result ≡ pos 5)
+        × ((valid ≡ true × conflict ≡ false × completed ≡ false × aligned ≡ true × opposed ≡ false × waiting ≡ true × renewed ≡ false) → result ≡ pos 0)
+        × ((valid ≡ true × conflict ≡ false × completed ≡ false × aligned ≡ true × opposed ≡ false × waiting ≡ true × renewed ≡ true) → result ≡ pos 3)
+    }
+{
+    if !valid { 6 }
+    else if conflict || (aligned && opposed) { 5 }
+    else if completed { 4 }
+    else if opposed { 2 }
+    else if aligned {
+        if waiting {
+            if renewed { 3 } else { 0 }
+        } else { 1 }
+    } else { 0 }
+}
+
+#[total]
+pub fn event(side: i64, lo: i64, hi: i64, low: i64, high: i64, close: i64) -> i64
+    ensures {
+        ((side ≡ pos 1 × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × hi ≤ℤ high × close <ℤ lo) → result ≡ pos 5)
+        × ((side ≡ pos 1 × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × hi ≤ℤ high × lo ≤ℤ close) → result ≡ pos 2)
+        × ((side ≡ pos 1 × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × high <ℤ hi × close <ℤ lo) → result ≡ pos 3)
+        × ((side ≡ pos 1 × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × high <ℤ hi × lo ≤ℤ close) → result ≡ pos 1)
+        × ((side ≡ (pos 0 -ℤ pos 1) × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × low ≤ℤ lo × hi <ℤ close) → result ≡ pos 5)
+        × ((side ≡ (pos 0 -ℤ pos 1) × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × low ≤ℤ lo × close ≤ℤ hi) → result ≡ pos 2)
+        × ((side ≡ (pos 0 -ℤ pos 1) × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × lo <ℤ low × hi <ℤ close) → result ≡ pos 3)
+        × ((side ≡ (pos 0 -ℤ pos 1) × lo <ℤ hi × low ≤ℤ close × close ≤ℤ high × lo <ℤ low × close ≤ℤ hi) → result ≡ pos 1)
+    }
+{
+    if lo >= hi || low > close || close > high {
+        return 0;
+    }
+    let done = if side == 1 {
+        high >= hi
+    } else if side == -1 {
+        low <= lo
+    } else { return 0; };
+
+    let invalid = if side == 1 {
+        close < lo
+    } else { close > hi };
+
+    if done && invalid { 5 }
+    else if done { 2 }
+    else if invalid { 3 }
+    else { 1 }
+}
+
+#[total]
+pub fn merge(a: i64, b: i64) -> i64
+    ensures {
+        (a ≡ pos 5 → result ≡ pos 5)
+        × (b ≡ pos 5 → result ≡ pos 5)
+        × ((a ≡ pos 0 × b ≡ pos 1) → result ≡ pos 1)
+        × ((a ≡ pos 1 × b ≡ pos 0) → result ≡ pos 1)
+        × ((a ≡ pos 1 × b ≡ (pos 0 -ℤ pos 1)) → result ≡ pos 5)
+        × ((b ≡ pos 1 × a ≡ (pos 0 -ℤ pos 1)) → result ≡ pos 5)
+    }
+{
+    if a != 0 && a != 1 && a != -1 { return 5; }
+    if b != 0 && b != 1 && b != -1 { return 5; }
+
+    if a == 0 { b }
+    else if b == 0 || a == b { a }
+    else { 5 }
+}
+
+#[total]
+pub fn classify(context: i64, local: i64, renewed: bool, pending: bool) -> i64
+    ensures {
+        (context ≡ pos 5 → result ≡ pos 5)
+        × (local ≡ pos 5 → result ≡ pos 5)
+        × ((context ≡ pos 1 × local ≡ (pos 0 -ℤ pos 1)) → result ≡ pos 2)
+        × ((context ≡ (pos 0 -ℤ pos 1) × local ≡ pos 1) → result ≡ pos 2)
+        × (result ≡ pos 3 → renewed ≡ true)
+        × (result ≡ pos 3 → pending ≡ true)
+        × ((context ≡ pos 1 × local ≡ pos 1 × renewed ≡ true × pending ≡ true) → result ≡ pos 3)
+        × ((context ≡ (pos 0 -ℤ pos 1) × local ≡ (pos 0 -ℤ pos 1) × renewed ≡ true × pending ≡ true) → result ≡ pos 3)
+    }
+{
+    if context == 5 || local == 5 { return 5; }
+    if (context != 1 && context != -1) ||
+       (local != 1 && local != -1) { return 0; }
+
+    if context != local { return 2; }
+
+    if pending {
+        if renewed { 3 } else { 0 }
+    } else { 1 }
+}
+
+#[total]
+pub fn target(side: i64, entry: i64, structural: i64, intermediate: i64, known: bool, state: i64) -> Option<i64>
+    ensures {
+        ((x : ℤ) → result ≡ Some x →
+            ((side ≡ pos 1 → entry <ℤ x × x ≤ℤ structural)
+            × (side ≡ (pos 0 -ℤ pos 1) → x <ℤ entry × structural ≤ℤ x)
+            × (state ≡ pos 2 → known ≡ true × x ≡ intermediate)))
+        × ((side ≡ pos 1 × entry <ℤ structural × state ≡ pos 3) → result ≡ Some structural)
+        × ((side ≡ (pos 0 -ℤ pos 1) × structural <ℤ entry × state ≡ pos 3) → result ≡ Some structural)
+    }
+{
+    if state != 1 && state != 2 && state != 3 {
+        return None;
+    }
+
+    if side == 1 {
+        if structural <= entry { return None; }
+
+        if state == 2 {
+            if !known || intermediate <= entry ||
+               intermediate > structural { return None; }
+
+            Some(intermediate)
+        } else { Some(structural) }
+
+    } else if side == -1 {
+        if structural >= entry { return None; }
+
+        if state == 2 {
+            if !known || intermediate >= entry ||
+               intermediate < structural { return None; }
+
+            Some(intermediate)
+        } else { Some(structural) }
+
+    } else { None }
+}
+
+#[total]
+pub fn swept(side: i64, old_t: i64, new_t: i64, old_low: i64, old_high: i64, new_low: i64, new_high: i64) -> bool
+    ensures {
+        (result ≡ true → old_t <ℤ new_t)
+        × ((side ≡ pos 1 × result ≡ true) → new_low <ℤ old_low)
+        × ((side ≡ (pos 0 -ℤ pos 1) × result ≡ true) → old_high <ℤ new_high)
+        × ((side ≡ pos 1 × old_t <ℤ new_t × new_low <ℤ old_low) → result ≡ true)
+        × ((side ≡ (pos 0 -ℤ pos 1) × old_t <ℤ new_t × old_high <ℤ new_high) → result ≡ true)
+    }
+{
+    old_t < new_t &&
+    ((side == 1 && new_low < old_low) ||
+     (side == -1 && new_high > old_high))
+}

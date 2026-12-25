@@ -1,0 +1,65 @@
+#[total]
+fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    let a = selector45::eligible(
+        1, 1, 1, true, false, true, true
+    );
+
+    let b = selector45::eligible(
+        1, -1, -1, true, false, true, true
+    );
+
+    let c = selector45::eligible(
+        2, 1, -1, true, false, true, true
+    );
+
+    let d = selector45::eligible(
+        2, -1, 1, true, false, true, true
+    );
+
+    let e = selector45::eligible(
+        3, 1, 1, true, true, true, true
+    );
+
+    let f = selector45::eligible(
+        3, -1, -1, true, true, true, true
+    );
+
+    let g = selector45::eligible(
+        3, 1, 1, true, false, true, true
+    );
+
+    let h = selector45::eligible(
+        5, 1, 1, true, true, true, true
+    );
+
+    let i = selector45::eligible(
+        1, 1, 1, false, true, true, true
+    );
+
+    let j = selector45::eligible(
+        1, 1, 1, true, true, false, true
+    );
+
+    let k = selector45::eligible(
+        1, 1, 1, true, true, true, false
+    );
+
+    let first = selector45::choose(a, g);
+    let second = selector45::choose(g, a);
+    let conflict = selector45::choose(a, b);
+    let empty = selector45::choose(g, h);
+
+    if a && b && c && d && e && f
+        && !g && !h && !i && !j && !k
+        && first == 1
+        && second == 2
+        && conflict == 0
+        && empty == 0
+    {
+        0
+    } else {
+        1
+    }
+}
